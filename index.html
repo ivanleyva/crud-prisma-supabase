@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRUD de Mascotas</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .container { max-width: 900px; margin-top: 50px; }
+        .card { box-shadow: 0 4px 8px rgba(0,0,0,.05); }
+        .list-group-item { display: flex; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2 class="mb-4 text-center">Gestion de mascotas</h2>
+
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                Crear Nueva Mascota
+            </div>
+            <div class="card-body">
+                <form id="createPetForm" class="row g-3">
+                    <div class="col-md-8">
+                        <input type="text" class="form-control" id="petName" placeholder="Nombre de la mascota" required>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-success w-100">Crear</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="alertContainer" class="mb-3"></div>
+
+        <div class="card">
+            <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+                Registros de Mascotas
+                <button class="btn btn-sm btn-light" onclick="fetchPets()">Actualizar Lista</button>
+            </div>
+            <ul id="petsList" class="list-group list-group-flush">
+                <li class="list-group-item text-center text-muted">Cargando mascotas...</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title" id="editModalLabel">Editar Mascota</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="editPetForm">
+                        <input type="hidden" id="editPetId">
+                        <div class="mb-3">
+                            <label for="editPetName" class="form-label">Nuevo Nombre</label>
+                            <input type="text" class="form-control" id="editPetName" required>
+                        </div>
+                        <button type="submit" class="btn btn-warning">Guardar Cambios</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const API_URL = 'http://localhost:3000/pets';
+        const petsList = document.getElementById('petsList');
+        const alertContainer = document.getElementById('alertContainer');
+        const editModal = new bootstrap.Modal(document.getElementById('editModal'));
+
+        //Alertas y utilidades 
+
+        function showAlert(message, type = 'success') {
+            alertContainer.innerHTML = `
+                <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            `;
+            setTimeout(() => { alertContainer.innerHTML = ''; }, 5000);
+        }
+
+      //TRAER LAS MASCOTAS(GET)
+        async function fetchPets() {
+            petsList.innerHTML = '<li class="list-group-item text-center text-primary">Actualizando lista...</li>';
+            try {
+                const response = await fetch(API_URL);
+                const pets = await response.json();
+                
+                petsList.innerHTML = '';
+                
+                if (pets.length === 0) {
+                    petsList.innerHTML = '<li class="list-group-item text-center text-muted">No hay mascotas registradas.</li>';
+                    return;
+                }
+
+                pets.forEach(pet => {
+                    const li = document.createElement('li');
+                    li.className = 'list-group-item';
+                    li.innerHTML = `
+                        <span>ID: ${pet.id} | Nombre: <strong>${pet.name}</strong></span>
+                        <div>
+                            <button class="btn btn-sm btn-warning me-2" onclick="openEditModal(${pet.id}, '${pet.name}')">Editar</button>
+                            <button class="btn btn-sm btn-danger" onclick="deletePet(${pet.id})">Eliminar</button>
+                        </div>
+                    `;
+                    petsList.appendChild(li);
+                });
+
+            } catch (error) {
+                petsList.innerHTML = `<li class="list-group-item text-center text-danger">Error al cargar datos. ¿Está el servidor Express corriendo?</li>`;
+                console.error("Error al cargar mascotas:", error);
+            }
+        }
+
+        //CREAR (POST)
+
+        document.getElementById('createPetForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('petName').value;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showAlert(`Mascota "${data.name}" creada con ID: ${data.id}`);
+                    document.getElementById('petName').value = '';
+                    fetchPets(); // Actualiza la lista
+                } else {
+                    showAlert(`Error al crear: ${data.error}`, 'danger');
+                }
+            } catch (error) {
+                showAlert('Fallo la conexión con el servidor.', 'danger');
+            }
+        });
+
+       //EDITAR(PUT)
+
+        function openEditModal(id, name) {
+            document.getElementById('editPetId').value = id;
+            document.getElementById('editPetName').value = name;
+            editModal.show();
+        }
+
+        document.getElementById('editPetForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('editPetId').value;
+            const name = document.getElementById('editPetName').value;
+
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showAlert(`Mascota ID ${id} actualizada a "${data.name}".`);
+                    editModal.hide();
+                    fetchPets();
+                } else {
+                    showAlert(`Error al actualizar: ${data.error}`, 'danger');
+                }
+            } catch (error) {
+                showAlert('Fallo la conexión con el servidor.', 'danger');
+            }
+        });
+
+        //ELIMINAR (DELETE)
+
+        async function deletePet(id) {
+            if (!confirm(`¿Estás seguro de que quieres eliminar la mascota con ID ${id}?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.status === 204) {
+                    showAlert(`Mascota ID ${id} eliminada correctamente.`);
+                    fetchPets();
+                } else {
+                    const data = await response.json();
+                    showAlert(`Error al eliminar: ${data.error}`, 'danger');
+                }
+            } catch (error) {
+                showAlert('Fallo la conexión con el servidor.', 'danger');
+            }
+        }
+
+        
+        fetchPets();
+    </script>
+</body>
+</html>
